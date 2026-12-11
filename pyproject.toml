@@ -1,0 +1,44 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "shotboard"
+version = "0.1.0"
+description = "Offline screenshot triage board: joins a screenshots folder to httpx/metadata/map files and writes one self-contained HTML board"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "kayal-cyber" }]
+keywords = ["security", "pentest", "recon", "cli"]
+dependencies = []
+
+[project.optional-dependencies]
+thumb = [
+    "Pillow>=10.0",
+]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6.0",
+    "Pillow>=10.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/kayal-cyber/shotboard-screenshot-triage"
+Repository = "https://github.com/kayal-cyber/shotboard-screenshot-triage"
+
+[project.scripts]
+shotboard = "shotboard.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/shotboard"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
