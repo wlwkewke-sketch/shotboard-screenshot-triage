@@ -1,0 +1,3 @@
+web_address,page_title,filename,error
+https://err.example.com/,,,capture timeout
+https://ok.example.com/,All good,ok_example_com.png,

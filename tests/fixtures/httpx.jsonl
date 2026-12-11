@@ -1,0 +1,9 @@
+{"url":"https://api.example.com/login","title":"Sign in | Example","status_code":200,"tech":["nginx","PHP"],"webserver":"nginx","host":"api.example.com"}
+{"url":"https://app.example.com/","title":"Index of /","status_code":200,"tech":["Apache"],"screenshot":"app_example_com.png"}
+{"url":"http://old.example.com/start","final_url":"https://sso.example.com/login","title":"Example SSO Login","status_code":200}
+{"url":"https://broken.example.com/","title":"404 Not Found","status_code":404}
+{"url":"https://dup1.example.com/","title":"Welcome","status_code":200,"favicon":"favhash123"}
+{"url":"https://dup2.example.com/","title":"Welcome","status_code":200,"favicon":"favhash123"}
+{"url":"https://fake.example.com/","title":"Fake","status_code":200}
+this line is not json
+{"url":"https://nologin.example.com/","title":"Catalogin shoes","status_code":200}
