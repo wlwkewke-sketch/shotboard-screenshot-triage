@@ -14,6 +14,7 @@ import json
 import re
 from pathlib import Path
 
+from shotboard import _safe_json as safe_json
 from shotboard.model import Entry
 from shotboard.scope import extract_host, is_valid_hostname, normalize_host
 
@@ -370,7 +371,7 @@ def _json_records(text: str, source: str, label: str) -> tuple[list[Entry], list
     if not stripped:
         return [], [f"{label}: file is empty"]
     try:
-        parsed = json.loads(stripped)
+        parsed = safe_json.loads(stripped)
     except (json.JSONDecodeError, RecursionError):
         parsed = None
     if isinstance(parsed, list):
@@ -383,7 +384,7 @@ def _json_records(text: str, source: str, label: str) -> tuple[list[Entry], list
         if not line.strip():
             continue
         try:
-            item = json.loads(line)
+            item = safe_json.loads(line)
         except (json.JSONDecodeError, RecursionError):
             warnings.append(f"{label}:{lineno}: invalid JSON line, skipped")
             continue

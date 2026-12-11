@@ -7,6 +7,7 @@ import re
 from collections import deque
 from pathlib import Path
 
+from shotboard import _safe_json as safe_json
 from shotboard.model import Entry
 
 __all__ = ["apply_diff", "load_previous_index"]
@@ -23,7 +24,7 @@ def load_previous_index(path: str | Path) -> list[dict]:
     target = Path(path)
     text = target.read_text(encoding="utf-8-sig", errors="replace")
     try:
-        parsed = json.loads(text)
+        parsed = safe_json.loads(text)
     except (json.JSONDecodeError, RecursionError) as exc:
         raise ValueError(f"previous index is not valid JSON ({exc})") from exc
     if isinstance(parsed, list):
