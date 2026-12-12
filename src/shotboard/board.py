@@ -15,6 +15,7 @@ entry; a second claim is reported as a flag, not silently duplicated.
 from __future__ import annotations
 
 import base64
+import hashlib
 import html
 import ipaddress
 import os
@@ -262,6 +263,45 @@ def _unicode_host_variant(host: str) -> str:
     return ".".join(labels)
 
 
+def _aquatone_stems(raw_url: str) -> set[str]:
+    """Filename stems Aquatone writes for a URL, per its BaseFilename.
+
+    The name is ``scheme__host__hash``: the host with every ``.``
+    replaced by ``_`` and an explicit port kept as ``__port``, then
+    ``__`` plus the first 16 hex chars of sha1(path + fragment).
+    A root URL fed to Aquatone with or without the trailing slash
+    hashes differently (``""`` versus ``"/"``), so both spellings are
+    generated for a root path; merged rows make that pair harmless.
+    """
+    parsed = urlparse(raw_url)
+    scheme = parsed.scheme.lower()
+    host = extract_host(raw_url)
+    if not scheme or not host:
+        return set()
+    try:
+        port = parsed.port
+    except ValueError:
+        return set()
+    port_part = f"__{port}" if port is not None else ""
+    paths = {parsed.path or ""}
+    if parsed.path in ("", "/"):
+        paths.update(("", "/"))
+    stems: set[str] = set()
+    host_variants = {host}
+    unicode_host = _unicode_host_variant(host)
+    if unicode_host:
+        host_variants.add(unicode_host)
+    for host_variant in host_variants:
+        underscored_host = host_variant.replace(".", "_")
+        for path in paths:
+            # Go's URL.Path and URL.Fragment are the decoded forms.
+            digest = hashlib.sha1(
+                (unquote(path) + unquote(parsed.fragment)).encode("utf-8", "replace")
+            ).hexdigest()[:16]
+            stems.add(f"{scheme}__{underscored_host}{port_part}__{digest}")
+    return stems
+
+
 def candidate_keys(entry: Entry, include_final_url: bool = True) -> set[str]:
     """Filename-stem variants that capture tools have been seen to use.
 
@@ -305,11 +345,13 @@ def candidate_keys(entry: Entry, include_final_url: bool = True) -> set[str]:
         keys.add(quote(core, safe=""))
         keys.add(quote(underscored, safe=""))
         if "://" in raw_url:
-            # Aquatone-style names keep the scheme:
-            # https___api.example.com_login.png
+            # Scheme-kept names: https___api.example.com_login.png.
+            # Aquatone's own names use "__" after the scheme and end in
+            # a path hash (see _aquatone_stems).
             scheme = raw_url.split("://", 1)[0]
             keys.add(f"{scheme}___{underscored}")
             keys.add(f"{scheme}___{underscored.replace('.', '_')}")
+            keys.update(_aquatone_stems(raw_url))
         port = _url_port(raw_url if "://" in raw_url else f"//{raw_url}")
         if port is None and "://" in raw_url:
             # Tools that always spell the port (api.example.com_443.png
@@ -326,6 +368,7 @@ def candidate_keys(entry: Entry, include_final_url: bool = True) -> set[str]:
 
 _SUFFIX_STRIP_RE = re.compile(r"(_|-)(thumb|thumbnail|small|full)$", re.IGNORECASE)
 _SCHEME_PREFIX_RE = re.compile(r"^(https?|ftp)[_-]+", re.IGNORECASE)
+_AQUATONE_HASH_RE = re.compile(r"__[0-9a-f]{16}$", re.IGNORECASE)
 _PORT_SUFFIX_RE = re.compile(r"^(.*\.[a-z0-9-]+)_\d{2,5}$", re.IGNORECASE)
 _LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 
@@ -411,6 +454,10 @@ def derive_host_from_filename(filename: str, pattern: re.Pattern | None = None) 
                     return host, "pattern"
     stem = _SUFFIX_STRIP_RE.sub("", stem)
     stem = _SCHEME_PREFIX_RE.sub("", stem)
+    # Aquatone names end in "__" plus a 16-char path hash; without
+    # stripping it the hash becomes a bogus final label and no host
+    # can be derived from the name at all.
+    stem = _AQUATONE_HASH_RE.sub("", stem)
     port_match = _PORT_SUFFIX_RE.match(stem)
     if port_match and "." in port_match.group(1):
         stem = port_match.group(1)

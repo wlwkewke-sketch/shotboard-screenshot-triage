@@ -9,6 +9,7 @@ half-parsed entry.
 from __future__ import annotations
 
 import csv
+import io
 import ipaddress
 import json
 import re
@@ -394,14 +395,26 @@ def _json_records(text: str, source: str, label: str) -> tuple[list[Entry], list
     return records, warnings
 
 
+def _decode_bytes(data: bytes) -> str:
+    # A UTF-16 BOM (Excel "Unicode text" and PowerShell exports) would
+    # otherwise decode as NULs under UTF-8 and lose every row.
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
+    return data.decode("utf-8-sig", errors="replace")
+
+
+def _read_text(target: Path) -> str:
+    return _decode_bytes(target.read_bytes())
+
+
 def _csv_records(path: Path, source: str, label: str) -> tuple[list[Entry], list[str]]:
     warnings: list[str] = []
     records: list[Entry] = []
-    with path.open(newline="", encoding="utf-8-sig", errors="replace") as handle:
-        sample = handle.read(8192)
-        if not sample.strip():
-            return [], [f"{label}: file is empty"]
-        handle.seek(0)
+    text = _read_text(path)
+    sample = text[:8192]
+    if not sample.strip():
+        return [], [f"{label}: file is empty"]
+    with io.StringIO(text, newline="") as handle:
         # Pick the delimiter from the header line alone. Sniffing a
         # sample that includes data rows lets semicolons or commas in
         # titles outvote the header, and a truncated sample can make
@@ -442,16 +455,18 @@ def _looks_like_csv(text: str) -> bool:
 
 
 def _load_text_records(target: Path, source: str) -> tuple[list[Entry], list[str]]:
-    """Route a metadata/map file by suffix, then by content.
+    """Route a metadata/map file by content, then by suffix.
 
-    A ``.csv`` suffix always means CSV. Anything else is read as text
-    and sniffed: a delimited first line means the file is CSV whatever
-    its suffix (exports get renamed), otherwise it is JSON/JSONL.
+    Content starting with ``{`` or ``[`` is JSON whatever the suffix:
+    a JSON export renamed ``.csv`` must not be fed to the CSV reader,
+    where a one-line document is a header with no rows and is lost
+    silently. Otherwise a ``.csv`` suffix (or a delimited first line,
+    for renamed exports) means CSV, and anything else is JSON/JSONL.
     """
-    if target.suffix.lower() == ".csv":
-        return _csv_records(target, source, target.name)
-    text = target.read_text(encoding="utf-8-sig", errors="replace")
-    if _looks_like_csv(text):
+    text = _read_text(target)
+    if text.lstrip()[:1] in ("{", "["):
+        return _json_records(text, source, target.name)
+    if target.suffix.lower() == ".csv" or _looks_like_csv(text):
         return _csv_records(target, source, target.name)
     return _json_records(text, source, target.name)
 
@@ -459,7 +474,7 @@ def _load_text_records(target: Path, source: str) -> tuple[list[Entry], list[str
 def load_httpx(path: str | Path) -> tuple[list[Entry], list[str]]:
     """Parse httpx JSONL (or a JSON array of the same objects)."""
     target = Path(path)
-    text = target.read_text(encoding="utf-8-sig", errors="replace")
+    text = _read_text(target)
     return _json_records(text, "httpx", target.name)
 
 

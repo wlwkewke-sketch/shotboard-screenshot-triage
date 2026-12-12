@@ -403,3 +403,62 @@ def test_non_image_files_do_not_become_entries(tmp_path):
     entries, counts, _warnings = _board(tmp_path, [])
     assert counts["entries"] == 1
     assert entries[0].shot.name == "real.png"
+
+
+def test_aquatone_real_filenames_join(tmp_path):
+    # Aquatone BaseFilename: scheme__host_with_dots_as_underscores
+    # (__port only when the URL spells one) __sha1(path + fragment)[:16].
+    # da39a3ee5e6b4b0d is sha1("") (a bare origin, no path); the port
+    # form carries the port between the host and the hash.
+    make_png(tmp_path / "https__api_example_com__da39a3ee5e6b4b0d.png")
+    make_png(tmp_path / "http__svc_example_com__8080__da39a3ee5e6b4b0d.png")
+    login_hash = "c42c80aa06113268"  # sha1("/login")[:16]
+    make_png(tmp_path / f"https__app_example_com__{login_hash}.png")
+    records = [
+        Entry(host="api.example.com", url="https://api.example.com", sources=["httpx"]),
+        Entry(
+            host="svc.example.com",
+            url="http://svc.example.com:8080",
+            sources=["httpx"],
+        ),
+        Entry(
+            host="app.example.com",
+            url="https://app.example.com/login",
+            sources=["httpx"],
+        ),
+    ]
+    entries, counts, _warnings = _board(tmp_path, records)
+    assert counts["with_screenshot"] == 3
+    assert counts["orphans"] == 0
+    assert all(entry.derived == "filename match" for entry in entries)
+
+
+def test_aquatone_wrong_path_hash_does_not_join(tmp_path):
+    # A capture of a different path on the same host must not be
+    # claimed by this row: the hash is what distinguishes the pages.
+    other_hash = "da39a3ee5e6b4b0d"  # sha1("") -- the root page, not /login
+    make_png(tmp_path / f"https__api_example_com__{other_hash}.png")
+    records = [
+        Entry(
+            host="api.example.com",
+            url="https://api.example.com/login",
+            sources=["httpx"],
+        )
+    ]
+    entries, counts, _warnings = _board(tmp_path, records)
+    assert counts["entries"] == 2
+    assert counts["orphans"] == 1
+    metadata = next(entry for entry in entries if "httpx" in entry.sources)
+    assert metadata.shot is None
+    assert "MISSING_SCREENSHOT" in metadata.flag_codes()
+
+
+def test_derive_host_from_aquatone_filenames():
+    host, how = derive_host_from_filename("https__api_example_com__da39a3ee5e6b4b0d.png")
+    assert host == "api.example.com"
+    assert how == "filename (unconfirmed)"
+    host, how = derive_host_from_filename(
+        "http__api_example_com__8080__da39a3ee5e6b4b0d.png"
+    )
+    assert host == "api.example.com"
+    assert how == "filename (unconfirmed)"

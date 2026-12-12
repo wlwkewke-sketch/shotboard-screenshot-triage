@@ -491,3 +491,47 @@ def test_invalid_ipv6_url_row_does_not_raise(tmp_path):
     records, warnings = load_httpx(path)
     assert warnings == []
     assert records[0].host == ""
+
+
+def test_json_content_in_csv_named_file_loads_as_json(tmp_path):
+    # Content wins over the suffix: a JSON export renamed .csv used to
+    # be read as a one-line CSV header and lost with no warning.
+    array = tmp_path / "meta.csv"
+    array.write_text(
+        '[{"url":"https://api.example.com/","title":"T","status_code":200}]',
+        encoding="utf-8",
+    )
+    records, warnings = load_metadata(array)
+    assert warnings == []
+    assert [record.host for record in records] == ["api.example.com"]
+    assert records[0].status == 200
+
+    lines = tmp_path / "lines.csv"
+    lines.write_text(
+        '{"url":"https://api.example.com/","title":"T"}\n', encoding="utf-8"
+    )
+    records, warnings = load_metadata(lines)
+    assert warnings == []
+    assert [record.host for record in records] == ["api.example.com"]
+
+
+def test_utf16_meta_and_httpx_files_parse(tmp_path):
+    # BOM + UTF-16LE is the Excel "Unicode text" / PowerShell spelling.
+    csv_path = tmp_path / "meta.csv"
+    csv_path.write_bytes(
+        "web_address,page_title,filename\n"
+        "https://api.example.com/,Hi,api.example.com.png\n".encode("utf-16")
+    )
+    records, warnings = load_metadata(csv_path)
+    assert warnings == []
+    assert records[0].host == "api.example.com"
+    assert records[0].screenshot_hint == "api.example.com.png"
+
+    httpx_path = tmp_path / "httpx.jsonl"
+    httpx_path.write_bytes(
+        b"\xfe\xff"
+        + '{"url":"https://api.example.com/","title":"T"}\n'.encode("utf-16-be")
+    )
+    records, warnings = load_httpx(httpx_path)
+    assert warnings == []
+    assert records[0].host == "api.example.com"
